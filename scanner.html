@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSL/TLS Certificate Scanner</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide-react@0.292.0/dist/lucide-react.js"></script>
+    <script src="https://unpkg.com/lucide-react@latest/dist/umd/lucide-react.js"></script>
+    <script src="https://unpkg.com/lucide-icons@latest/dist/lucide.js"></script>
+    
+    <!-- jsPDF for PDF reports -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <!-- Chart.js for gauges -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* Custom Styles */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        body {
+font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+min-height: 100vh;
+padding: 20px;
+}
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .spinner {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom scrollbar for dark mode */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        html.dark ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        html.dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+        html.dark ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+    <script>
+        // Tailwind dark mode configuration
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {"50":"#eff6ff","100":"#dbeafe","200":"#bfdbfe","300":"#93c5fd","400":"#60a5fa","500":"#3b82f6","600":"#2563eb","700":"#1d4ed8","800":"#1e40af","900":"#1e3a8a","950":"#172554"},
+                        secondary: {"50":"#fdf2f8","100":"#fce7f3","200":"#fbcfe8","300":"#f9a8d4","400":"#f472b6","500":"#ec4899","600":"#db2777","700":"#be185d","800":"#9d174d","900":"#831843","950":"#500724"}
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 transition-colors duration-300">
+
+    <div id="app" class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-white dark:bg-slate-800/50 backdrop-blur-sm shadow-sm p-4 flex justify-between items-center sticky top-0 z-40">
+            <div class="flex items-center gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-primary-600"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                <h1 class="text-xl font-bold text-slate-800 dark:text-white">SSL/TLS Certificate Scanner</h1>
+            </div>
+            <div class="flex items-center gap-4">
+                <!-- Notifications -->
+                <div class="relative">
+                    <button onclick="toggleNotifications()" class="relative text-slate-500 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+                        <span id="notification-badge" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs w-4 h-4 rounded-full flex items-center justify-center hidden">0</span>
+                    </button>
+                    <div id="notification-center" class="hidden absolute right-0 mt-2 w-80 bg-white dark:bg-slate-800 rounded-lg shadow-xl overflow-hidden z-50 border border-slate-200 dark:border-slate-700">
+                        <div class="p-3 font-semibold text-slate-700 dark:text-slate-200">Notifications</div>
+                        <div id="notification-list" class="max-h-96 overflow-y-auto">
+                            <!-- Notifications will be injected here -->
+                            <p class="text-slate-500 dark:text-slate-400 text-sm p-4 text-center">No new notifications.</p>
+                        </div>
+                    </div>
+                </div>
+                <!-- Dark Mode Toggle -->
+                <button onclick="toggleTheme()" class="text-slate-500 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-500">
+                    <svg id="theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden dark:block"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                    <svg id="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="block dark:hidden"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="p-4 sm:p-6 lg:p-8">
+            <div class="max-w-7xl mx-auto">
+                <!-- Scan Input Section -->
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6 mb-8">
+                    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                        <!-- Single Scan -->
+                        <div class="lg:col-span-2">
+                            <label for="hostname" class="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2">Single Site Scan</label>
+                            <div class="flex">
+                                <input type="text" id="hostname" class="w-full px-4 py-2 bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-l-md focus:ring-primary-500 focus:border-primary-500 focus:outline-none" placeholder="e.g., google.com">
+                                <button onclick="scanSingleSite()" id="single-scan-btn" class="bg-primary-600 text-white px-5 py-2 rounded-r-md hover:bg-primary-700 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <span class="btn-text">Scan</span>
+                                    <svg class="w-5 h-5 ml-2 spinner hidden" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4.75V6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M17.1266 6.87347L16.0659 7.93413" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M19.25 12L17.75 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M17.1266 17.1265L16.0659 16.0659" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 17.75V19.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.87344 17.1265L7.9341 16.0659" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.25 12L4.75 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.87344 6.87347L7.9341 7.93413" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-1 flex items-center justify-center">
+                            <div class="text-sm text-slate-400 dark:text-slate-500 my-4 lg:my-0 lg:border-l lg:border-r border-slate-200 dark:border-slate-700 lg:h-full lg:px-6 flex items-center">OR</div>
+                        </div>
+                        <!-- Bulk Scan -->
+                        <div class="lg:col-span-2">
+                             <label for="csv-upload" class="block text-sm font-medium text-slate-600 dark:text-slate-300 mb-2">Bulk Scan</label>
+                             <div class="flex">
+                                <label class="w-full flex items-center px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 rounded-l-md border border-slate-300 dark:border-slate-600 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                                    <span id="file-chosen">Upload a CSV file</span>
+                                    <input type='file' id="csv-upload" class="hidden" accept=".csv" onchange="handleFileSelect(event)"/>
+                                </label>
+                                <button onclick="scanBulkSites()" id="bulk-scan-btn" class="bg-secondary-600 text-white px-5 py-2 rounded-r-md hover:bg-secondary-700 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                                    <span class="btn-text">Scan</span>
+                                    <svg class="w-5 h-5 ml-2 spinner hidden" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4.75V6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M17.1266 6.87347L16.0659 7.93413" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M19.25 12L17.75 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M17.1266 17.1265L16.0659 16.0659" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M12 17.75V19.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.87344 17.1265L7.9341 16.0659" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.25 12L4.75 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.87344 6.87347L7.9341 7.93413" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                     <div id="error-message" class="text-red-500 mt-4 text-sm hidden"></div>
+                </div>
+                
+                <!-- Dashboard Overview -->
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg p-6">
+                    <div class="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
+                        <h2 class="text-lg font-bold">Scanned Domains</h2>
+                        <div class="relative w-full sm:w-64">
+                            <input type="text" id="search-bar" onkeyup="filterDomains()" class="w-full pl-10 pr-4 py-2 bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-primary-500 focus:border-primary-500 focus:outline-none" placeholder="Search domains...">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="border-b border-slate-200 dark:border-slate-700">
+                                <tr class="text-sm text-slate-500 dark:text-slate-400">
+                                    <th class="p-3">Domain</th>
+                                    <th class="p-3 text-center">Risk Score</th>
+                                    <th class="p-3">Status</th>
+                                    <th class="p-3">Expiry Date</th>
+                                    <th class="p-3 text-center">Days Left</th>
+                                    <th class="p-3 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="domain-table-body">
+                                <!-- Placeholder -->
+                                <tr id="table-placeholder">
+                                    <td colspan="6" class="text-center p-8">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="mx-auto text-slate-400 mb-4"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                                        <p class="text-slate-500 dark:text-slate-400">Scan a domain to see results here.</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Details Modal -->
+    <div id="details-modal" class="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center p-4 z-50 hidden">
+        <div id="modal-content" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto transform transition-all scale-95 opacity-0">
+            <!-- Modal content will be injected here -->
+        </div>
+    </div>
+    
+    <script>
+        // --- Globals & State ---
+        const API_BASE = 'http://localhost:5000/api';
+        let scannedDomains = [];
+        let monitoredDomains = new Set();
+        let notifications = [];
+        let bulkScanDomains = [];
+        const { jsPDF } = window.jspdf;
+
+        // --- Initial Setup ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Load theme from localStorage
+            if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+            updateThemeIcon();
+            loadMonitoredDomains();
+            checkMonitoredDomainsExpiry();
+        });
+
+        // --- UI Toggles & Handlers ---
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            updateThemeIcon();
+            renderDashboard(); // Re-render to update charts if any
+        }
+        
+        function updateThemeIcon() {
+            const isDark = document.documentElement.classList.contains('dark');
+            document.getElementById('theme-icon-light').style.display = isDark ? 'block' : 'none';
+            document.getElementById('theme-icon-dark').style.display = isDark ? 'none' : 'block';
+        }
+
+        function toggleNotifications() {
+            document.getElementById('notification-center').classList.toggle('hidden');
+        }
+        
+        window.onclick = function(event) {
+            if (!event.target.closest('#notification-center') && !event.target.closest('button[onclick="toggleNotifications()"]')) {
+                document.getElementById('notification-center').classList.add('hidden');
+            }
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                document.getElementById('file-chosen').textContent = file.name;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const text = e.target.result;
+                    bulkScanDomains = text.split(/[\r\n]+/).map(line => line.trim()).filter(line => line);
+                    document.getElementById('bulk-scan-btn').disabled = bulkScanDomains.length === 0;
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        function setLoading(isLoading, type) {
+            const btn = document.getElementById(`${type}-scan-btn`);
+            if (!btn) return;
+            const btnText = btn.querySelector('.btn-text');
+            const spinner = btn.querySelector('.spinner');
+
+            if (isLoading) {
+                btn.disabled = true;
+                btnText.classList.add('hidden');
+                spinner.classList.remove('hidden');
+            } else {
+                btn.disabled = false;
+                btnText.classList.remove('hidden');
+                spinner.classList.add('hidden');
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+        }
+
+        function clearError() {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.classList.add('hidden');
+        }
+        
+        // --- API Calls ---
+        async function scanSingleSite() {
+            const hostname = document.getElementById('hostname').value.trim();
+            if (!hostname) {
+                showError('Please enter a hostname.');
+                return;
+            }
+            clearError();
+            setLoading(true, 'single');
+            
+            try {
+                const response = await fetch(`${API_BASE}/scan`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ hostname }),
+                });
+                const data = await response.json();
+                if (data.success) {
+                    processScanResults([data.data]);
+                } else {
+                    showError(data.error || 'Scan failed. Check the domain and try again.');
+                }
+            } catch (error) {
+                showError('Failed to connect to the scanner service. Make sure the backend is running.');
+                console.error(error);
+            } finally {
+                setLoading(false, 'single');
+            }
+        }
+
+        async function scanBulkSites() {
+            if (bulkScanDomains.length === 0) {
+                showError('No domains to scan from the CSV file.');
+                return;
+            }
+            clearError();
+            setLoading(true, 'bulk');
+            
+            try {
+                const response = await fetch(`${API_BASE}/scan-multiple`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sites: bulkScanDomains }),
+                });
+                const data = await response.json();
+                if (data.success) {
+                    processScanResults(data.data);
+                } else {
+                    showError(data.error || 'Bulk scan failed.');
+                }
+            } catch (error) {
+                showError('Failed to connect to the scanner service for bulk scan.');
+                console.error(error);
+            } finally {
+                setLoading(false, 'bulk');
+            }
+        }
+
+        // --- Data Processing & Rendering ---
+        function processScanResults(results) {
+            results.forEach(result => {
+                if (result.error) {
+                    console.warn(`Scan failed for ${result.hostname}: ${result.error}`);
+                    // You might want to add a visual indicator for failed scans in the table
+                    return;
+                }
+                const existingIndex = scannedDomains.findIndex(d => d.hostname === result.hostname);
+                if (existingIndex > -1) {
+                    scannedDomains[existingIndex] = result;
+                } else {
+                    scannedDomains.push(result);
+                }
+            });
+            renderDashboard();
+        }
+
+        function filterDomains() {
+            const searchTerm = document.getElementById('search-bar').value.toLowerCase();
+            const rows = document.querySelectorAll('#domain-table-body tr');
+            rows.forEach(row => {
+                if (row.id === 'table-placeholder') return;
+                const domain = row.dataset.domain.toLowerCase();
+                if (domain.includes(searchTerm)) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        function renderDashboard() {
+            const tableBody = document.getElementById('domain-table-body');
+            const placeholder = document.getElementById('table-placeholder');
+            
+            if (scannedDomains.length === 0) {
+                tableBody.innerHTML = '';
+                tableBody.appendChild(placeholder);
+                placeholder.style.display = 'table-row';
+                return;
+            }
+
+            placeholder.style.display = 'none';
+            tableBody.innerHTML = ''; // Clear previous content
+            
+            scannedDomains.forEach(domain => {
+                if(domain.error) return; // Skip failed scans from rendering
+
+                const riskScore = calculateRiskScore(domain.security);
+                const riskInfo = getRiskInfo(riskScore);
+                
+                const tr = document.createElement('tr');
+                tr.className = 'border-b border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50';
+                tr.dataset.domain = domain.hostname;
+
+                tr.innerHTML = `
+                    <td class="p-3 font-medium">${domain.hostname}</td>
+                    <td class="p-3">
+                        <div class="flex items-center justify-center gap-2">
+                            <span class="font-bold text-sm" style="color: ${riskInfo.color}">${riskScore}</span>
+                            <div class="w-16 h-2 bg-slate-200 dark:bg-slate-600 rounded-full">
+                                <div class="h-2 rounded-full" style="width: ${riskScore}%; background-color: ${riskInfo.color};"></div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-3">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${riskInfo.badgeClasses}">
+                            ${riskInfo.level} RISK
+                        </span>
+                    </td>
+                    <td class="p-3 text-sm">${new Date(domain.certificate.validTo).toLocaleDateString()}</td>
+                    <td class="p-3 text-center text-sm font-semibold ${domain.security.daysUntilExpiry < 30 ? 'text-red-500' : ''}">${domain.security.daysUntilExpiry}</td>
+                    <td class="p-3 text-center">
+                        <div class="flex justify-center items-center gap-2">
+                            <button onclick="toggleSubscription('${domain.hostname}')" class="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-600" title="${monitoredDomains.has(domain.hostname) ? 'Unsubscribe from alerts' : 'Subscribe to alerts'}">
+                                ${monitoredDomains.has(domain.hostname) 
+                                    ? `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-yellow-500"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>` 
+                                    : `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-400"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>`}
+                            </button>
+                            <button onclick="showDetails('${domain.hostname}')" class="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-600" title="View Details">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+        
+        function showDetails(hostname) {
+            const domain = scannedDomains.find(d => d.hostname === hostname);
+            if (!domain) return;
+            
+            const modal = document.getElementById('details-modal');
+            const modalContent = document.getElementById('modal-content');
+            const riskScore = calculateRiskScore(domain.security);
+            const riskInfo = getRiskInfo(riskScore);
+            
+            modalContent.innerHTML = `
+                <div class="p-6">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="text-2xl font-bold">${domain.hostname}</h3>
+                            <span class="inline-flex items-center px-3 py-1 mt-2 rounded-full text-sm font-medium ${riskInfo.badgeClasses}">
+                                ${riskInfo.level} RISK
+                            </span>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">&times;</button>
+                    </div>
+                </div>
+
+                <div class="p-6 border-t border-b border-slate-200 dark:border-slate-700 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="flex flex-col items-center">
+                        <div class="relative w-32 h-32">
+                            <canvas id="risk-gauge"></canvas>
+                            <div class="absolute inset-0 flex items-center justify-center text-3xl font-bold" style="color: ${riskInfo.color}">${riskScore}</div>
+                        </div>
+                        <p class="mt-2 text-lg font-semibold">Security Score</p>
+                    </div>
+                    <div class="md:col-span-2 space-y-3">
+                         ${createDetailRow('Issuer', domain.certificate.issuer.CN)}
+                         ${createDetailRow('Valid From', new Date(domain.certificate.validFrom).toLocaleString())}
+                         ${createDetailRow('Valid Until', new Date(domain.certificate.validTo).toLocaleString())}
+                         ${createDetailRow('Days Left', domain.security.daysUntilExpiry, getStatusClass(domain.security.daysUntilExpiry))}
+                         ${createDetailRow('Signature Algorithm', domain.certificate.signatureAlgorithm, domain.security.isWeakSignature ? 'text-red-500' : '')}
+                         ${createDetailRow('Key Size', domain.security.keySize ? `${domain.security.keySize} bits` : 'N/A', domain.security.isWeakKey ? 'text-red-500' : '')}
+                         ${createDetailRow('Protocol', domain.connection.protocol)}
+                    </div>
+                </div>
+                
+                <div class="p-6">
+                    <h4 class="text-lg font-bold mb-4">Recommendations</h4>
+                    <div class="space-y-3">
+                        ${domain.recommendations.map(rec => createRecommendationItem(rec)).join('')}
+                    </div>
+                </div>
+                
+                <div class="p-6 bg-slate-50 dark:bg-slate-900/50 rounded-b-xl text-right space-x-3">
+                    <button onclick="downloadReport('${hostname}', 'csv')" class="px-4 py-2 bg-slate-200 dark:bg-slate-700 rounded-md text-sm font-semibold hover:bg-slate-300 dark:hover:bg-slate-600">Download CSV</button>
+                    <button onclick="downloadReport('${hostname}', 'pdf')" class="px-4 py-2 bg-primary-600 text-white rounded-md text-sm font-semibold hover:bg-primary-700">Download PDF</button>
+                </div>
+            `;
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => modalContent.classList.remove('scale-95', 'opacity-0'), 10);
+            
+            // Render gauge chart
+            const isDark = document.documentElement.classList.contains('dark');
+            new Chart(document.getElementById('risk-gauge'), {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data: [riskScore, 100 - riskScore],
+                        backgroundColor: [riskInfo.color, isDark ? '#334155' : '#e2e8f0'],
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    cutout: '80%',
+                    plugins: { tooltip: { enabled: false } },
+                    animation: { animateRotate: false }
+                }
+            });
+        }
+        
+        function closeModal() {
+            const modal = document.getElementById('details-modal');
+            const modalContent = document.getElementById('modal-content');
+            modalContent.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modalContent.innerHTML = '';
+            }, 300);
+        }
+
+        // --- Helper Functions for Rendering ---
+        function createDetailRow(label, value, valueClass = '') {
+            return `<div class="flex justify-between items-center text-sm">
+                        <span class="text-slate-500 dark:text-slate-400">${label}</span>
+                        <span class="font-semibold ${valueClass}">${value}</span>
+                    </div>`;
+        }
+
+        function createRecommendationItem(rec) {
+            const typeInfo = {
+                CRITICAL: { icon: 'shield-alert', color: 'red-500' },
+                URGENT: { icon: 'alert-triangle', color: 'orange-500' },
+                WARNING: { icon: 'alert-circle', color: 'yellow-500' },
+                SUCCESS: { icon: 'check-circle-2', color: 'green-500' },
+            }[rec.type] || { icon: 'info', color: 'blue-500' };
+
+            return `
+                <div class="flex items-start gap-3 p-3 rounded-md bg-slate-100 dark:bg-slate-700/50">
+                    <div><i data-lucide="${typeInfo.icon}" class="text-${typeInfo.color}"></i></div>
+                    <div>
+                        <p class="font-semibold">${rec.message}</p>
+                        <p class="text-sm text-slate-500 dark:text-slate-400">${rec.action}</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function getStatusClass(days) {
+            if (days <= 0) return 'text-red-500 font-bold';
+            if (days <= 30) return 'text-yellow-500 font-bold';
+            return 'text-green-500';
+        }
+
+        function calculateRiskScore(security) {
+            let score = 100;
+            // Expiry is a major factor.
+            if (security.isExpired) return 0; // Instantly critical
+
+            // Apply deductions based on user-defined expiry thresholds
+            if (security.daysUntilExpiry < 15) score -= 80; // Critical
+            else if (security.daysUntilExpiry < 35) score -= 50; // High risk
+            else if (security.daysUntilExpiry < 75) score -= 25; // Moderate risk
+
+            // Add other factors
+            if (security.isWeakSignature) score -= 40;
+            if (security.isWeakKey) score -= 30;
+            if (security.selfSigned) score -= 25;
+            
+            return Math.max(0, Math.round(score));
+        }
+
+        function getRiskInfo(score) {
+            // New risk levels: Critical, High (Risk), Medium (Moderate), Low
+            if (score < 25) return { level: 'CRITICAL', color: '#dc2626', badgeClasses: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300' };
+            if (score < 55) return { level: 'HIGH', color: '#f97316', badgeClasses: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300' };
+            if (score < 80) return { level: 'MEDIUM', color: '#f59e0b', badgeClasses: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300' };
+            return { level: 'LOW', color: '#22c55e', badgeClasses: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300' };
+        }
+
+        // --- Subscription & Notifications ---
+        function toggleSubscription(hostname) {
+            if (monitoredDomains.has(hostname)) {
+                monitoredDomains.delete(hostname);
+            } else {
+                monitoredDomains.add(hostname);
+            }
+            saveMonitoredDomains();
+            renderDashboard(); // Re-render to update the star icon
+        }
+
+        function saveMonitoredDomains() {
+            localStorage.setItem('monitoredDomains', JSON.stringify(Array.from(monitoredDomains)));
+        }
+
+        function loadMonitoredDomains() {
+            const stored = localStorage.getItem('monitoredDomains');
+            if (stored) {
+                monitoredDomains = new Set(JSON.parse(stored));
+            }
+        }
+
+        function checkMonitoredDomainsExpiry() {
+            notifications = [];
+            const monitoredArray = Array.from(monitoredDomains);
+            if (monitoredArray.length === 0) return;
+
+            monitoredArray.forEach(hostname => {
+                const domainData = scannedDomains.find(d => d.hostname === hostname);
+                if (domainData && domainData.security.daysUntilExpiry <= 30) {
+                     addNotification({
+                        type: domainData.security.daysUntilExpiry <= 7 ? 'urgent' : 'warning',
+                        title: `${hostname} is expiring soon`,
+                        message: `The SSL certificate for ${hostname} expires in ${domainData.security.daysUntilExpiry} days.`,
+                        time: new Date()
+                    });
+                }
+            });
+            renderNotifications();
+        }
+
+        function addNotification(notification) {
+             notifications.unshift(notification); // Add to the beginning
+             if (notifications.length > 20) notifications.pop(); // Keep notifications list manageable
+        }
+        
+        function renderNotifications() {
+            const list = document.getElementById('notification-list');
+            const badge = document.getElementById('notification-badge');
+
+            if (notifications.length === 0) {
+                list.innerHTML = `<p class="text-slate-500 dark:text-slate-400 text-sm p-4 text-center">No new notifications.</p>`;
+                badge.classList.add('hidden');
+                return;
+            }
+
+            badge.textContent = notifications.length;
+            badge.classList.remove('hidden');
+            
+            list.innerHTML = notifications.map(n => `
+                <div class="p-3 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50">
+                    <p class="font-semibold text-sm ${n.type === 'urgent' ? 'text-red-500' : 'text-yellow-500'}">${n.title}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">${n.message}</p>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">${new Date(n.time).toLocaleString()}</p>
+                </div>
+            `).join('');
+        }
+
+        // --- Reporting ---
+        function downloadReport(hostname, format) {
+            const domain = scannedDomains.find(d => d.hostname === hostname);
+            if (!domain) return;
+            
+            if (format === 'csv') {
+                downloadCSV(domain);
+            } else if (format === 'pdf') {
+                downloadPDF(domain);
+            }
+        }
+        
+        function downloadCSV(domain) {
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "Category,Property,Value\n";
+            const data = {
+                "Certificate": [
+                    ["Subject", domain.certificate.subject.CN],
+                    ["Issuer", domain.certificate.issuer.CN],
+                    ["Valid From", new Date(domain.certificate.validFrom).toISOString()],
+                    ["Valid To", new Date(domain.certificate.validTo).toISOString()],
+                    ["Signature Algorithm", domain.certificate.signatureAlgorithm],
+                ],
+                "Security": [
+                    ["Days Until Expiry", domain.security.daysUntilExpiry],
+                    ["Is Expired", domain.security.isExpired],
+                    ["Is Weak Signature", domain.security.isWeakSignature],
+                    ["Key Size", domain.security.keySize],
+                    ["Is Weak Key", domain.security.isWeakKey],
+                    ["Self-Signed", domain.security.selfSigned],
+                ],
+                "Connection": [
+                    ["Protocol", domain.connection.protocol],
+                    ["Cipher", domain.connection.cipher],
+                ]
+            };
+            
+            for (const category in data) {
+                data[category].forEach(row => {
+                    csvContent += `${category},${row[0]},"${row[1]}"\n`;
+                });
+            }
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `${domain.hostname}_ssl_report.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function downloadPDF(domain) {
+            const doc = new jsPDF();
+            const riskScore = calculateRiskScore(domain.security);
+            const riskInfo = getRiskInfo(riskScore);
+            
+            doc.setFontSize(18);
+            doc.text(`SSL/TLS Certificate Report for ${domain.hostname}`, 14, 22);
+            doc.setFontSize(11);
+            doc.setTextColor(100);
+            doc.text(`Report generated on: ${new Date().toLocaleString()}`, 14, 28);
+            
+            doc.setFontSize(12);
+            doc.setFont(undefined, 'bold');
+            doc.text("Overall Security Assessment", 14, 40);
+            doc.setFont(undefined, 'normal');
+            doc.text(`Risk Level: ${riskInfo.level}`, 14, 46);
+            doc.text(`Risk Score: ${riskScore} / 100`, 14, 52);
+
+            const tableData = [
+                ['Subject', domain.certificate.subject.CN],
+                ['Issuer', domain.certificate.issuer.CN],
+                ['Valid From', new Date(domain.certificate.validFrom).toLocaleString()],
+                ['Valid Until', new Date(domain.certificate.validTo).toLocaleString()],
+                ['Days Left', String(domain.security.daysUntilExpiry)],
+                ['Signature Algorithm', domain.certificate.signatureAlgorithm],
+                ['Key Size', domain.security.keySize ? `${domain.security.keySize} bits` : 'N/A'],
+                ['Protocol', domain.connection.protocol],
+                ['Self-Signed', domain.security.selfSigned ? 'Yes' : 'No'],
+            ];
+
+            doc.autoTable({
+                startY: 60,
+                head: [['Property', 'Value']],
+                body: tableData,
+                theme: 'striped',
+                headStyles: { fillColor: [37, 99, 235] },
+            });
+            
+            let finalY = doc.lastAutoTable.finalY + 10;
+            doc.setFontSize(12);
+            doc.setFont(undefined, 'bold');
+            doc.text("Recommendations", 14, finalY);
+            finalY += 6;
+            doc.setFont(undefined, 'normal');
+            doc.setFontSize(10);
+            domain.recommendations.forEach(rec => {
+                doc.text(`- [${rec.type}] ${rec.message} (${rec.action})`, 16, finalY);
+                finalY += 6;
+            });
+
+            doc.save(`${domain.hostname}_ssl_report.pdf`);
+        }
+
+        // Initialize Lucide icons after rendering new content
+        const observer = new MutationObserver((mutations) => {
+            lucide.createIcons();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+
+    </script>
+</body>
+</html>
+
